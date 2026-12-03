@@ -14,7 +14,8 @@ DEFAULT_GROUPS = {'time':'day','projects':'project','users':'user','departments'
 
 
 def report_context(connection, actor, filters):
-    visible_users = scope.readable_user_ids(connection, actor)
+    visible_users = ({actor['id']} if filters.get('user_id') == actor['id']
+                     else scope.readable_user_ids(connection, actor))
     allowed_departments = scope.visible_departments(connection, actor)
     filter_departments = None
     if 'department_id' in filters:

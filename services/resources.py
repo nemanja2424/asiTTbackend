@@ -140,10 +140,15 @@ def _can_manage(actor, row, kind, folders, files):
 
 def listing(kind, owner_id, folder_id, search, trash):
     def operation(connection):
-        _authorize(connection, kind, owner_id)
+        actor = _authorize(connection, kind, owner_id)
         library_id = repo.library(connection, kind, owner_id)
         folder_rows, file_rows, ancestors = repo.listing_rows(connection, library_id, folder_id, search, trash)
         folders = {x['id']:x for x in ancestors}
+        own_folders, own_files = {}, {}
+        if actor['role']=='worker':
+            all_folders, all_files = repo.rows(connection, library_id)
+            own_folders = {row['id']:row for row in all_folders}
+            own_files = {row['id']:row for row in all_files}
         folder = _folder(folders, folder_id) if not trash else None
         result = []
         for item_kind, rows in (('folder', folder_rows), ('file', file_rows)):
@@ -155,7 +160,18 @@ def listing(kind, owner_id, folder_id, search, trash):
                     continue
                 if not trash and not search and parent != folder_id:
                     continue
-                result.append(_item(row, item_kind, folders))
+                item = _item(row, item_kind, folders)
+                permitted = True
+                if actor['role']=='worker':
+                    try:
+                        _can_manage(actor, row, item_kind, own_folders, own_files)
+                    except APIError as error:
+                        if error.status != 403:
+                            raise
+                        permitted = False
+                item['can_manage'] = permitted
+                item['can_delete_permanently'] = actor['role']=='admin'
+                result.append(item)
         result.sort(key=lambda x: (x['kind'] != 'folder', x['name'].casefold(), str(x['id'])))
         current = None if folder is None else {'id':folder['id'],'name':folder['name'],
             'parent_id':folder['parent_folder_id'], 'path':_path(folders, folder['id'])}

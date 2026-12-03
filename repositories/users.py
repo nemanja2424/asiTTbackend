@@ -5,8 +5,11 @@ def existing_departments(connection, ids):
     return connection.execute('SELECT id FROM departments WHERE id = ANY(%s::uuid[])', (ids,)).fetchall()
 
 
-def list_users(connection, filters, after, limit, admin):
+def list_users(connection, filters, after, limit, admin, visible=None):
     clauses, params = [], []
+    if visible is not None:
+        clauses.append('u.id=ANY(%s::uuid[])')
+        params.append(list(visible))
     if not admin:
         clauses.append('u.is_active = TRUE')
     if filters.get('search'):

@@ -30,6 +30,10 @@ def validated(body):
 @authenticated()
 def list_users():
     filters = {}
+    if 'scope' in request.args:
+        if request.args['scope'] != 'workspace':
+            raise APIError('invalid_input', 'scope must be workspace')
+        filters['workspace_scope'] = True
     for field in ('search', 'role'):
         if field in request.args:
             filters[field] = text(request.args[field], field)

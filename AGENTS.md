@@ -7,7 +7,7 @@ Ova pravila važe za `backend/` i dopunjuju [koreni AGENTS.md](../AGENTS.md), ko
 - Jedan Codex agent samostalno obrađuje Python/Flask backend, REST API, autorizaciju, poslovnu logiku i PostgreSQL upite, bez subagenata i delegiranja.
 - Raditi u okviru konkretnog zadatka i ne proširivati njegov obim bez potrebe.
 - Agent usklađuje API ugovor, arhitekturu i integraciju; nedostajuće produktne odluke razjašnjava sa vlasnikom.
-- Ne menjati samostalno poslovna pravila, stek ili uvoditi nove velike zavisnosti. DB biblioteka, autentifikacioni tokovi i detaljni API ugovor nisu unapred izabrani ovim dokumentom.
+- Čuvati postojeći Flask/psycopg 3 stek, autentifikaciju i pravila pristupa po operaciji. Za migraciju desktopa koristiti [inventar važećeg API ugovora](../docs/migration/API_INVENTORY.md).
 - Ne delegirati. UI i backend menjati zajedno kada to zahteva konkretan zadatak, uz očuvanje granica komponenti.
 
 ## Organizacija implementacije
@@ -22,7 +22,7 @@ Ova pravila važe za `backend/` i dopunjuju [koreni AGENTS.md](../AGENTS.md), ko
 ## Baza i postojeći artefakti
 
 - Važeća implementacija baze je [db/schema.sql](../db/schema.sql). Pre SQL izmena pročitati šemu i poslovna pravila u korenom dokumentu.
-- Šemu menjati isključivo kroz posebno odobren zadatak, nakon procene uticaja. Skripta je namenjena novoj bazi i nije migracija niti skripta za ponovljeno izvršavanje.
+- Minimalne kompatibilne izmene šeme u migracionom zadatku podležu granicama iz korenog dokumenta. Za postojeće baze pripremiti zasebnu migraciju kada je potrebna. Početna skripta je namenjena novoj bazi.
 - Ne izvršavati SQL nad korisničkim bazama bez odgovarajuće instrukcije. Ne zaobilaziti postojeća ograničenja radi prilagođavanja aplikacionog koda.
 - Dijagram i generator ne menjati niti pokretati u okviru zadataka koji to ne traže.
 

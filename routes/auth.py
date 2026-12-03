@@ -8,6 +8,13 @@ from ..validation import json_body, text
 blueprint = Blueprint('auth', __name__, url_prefix='/api/auth')
 
 
+@blueprint.get('/access')
+@authenticated()
+def access():
+    from ..services import permissions
+    return jsonify(permissions.current())
+
+
 @blueprint.post('/login')
 def login():
     body = json_body({'email', 'password'}, {'email', 'password'})

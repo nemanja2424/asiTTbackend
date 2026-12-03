@@ -38,7 +38,10 @@ def list_users(filters, args):
         limit, after = page_request(args, binding)
         if after is not None:
             after = uuid4(after, 'cursor position')
-        rows = repository.list_users(connection, filters, after, limit, actor['role'] == 'admin')
+        visible = None
+        if filters.get('workspace_scope') and actor['role'] != 'admin':
+            visible = scope.readable_user_ids(connection, actor) | {actor['id']}
+        rows = repository.list_users(connection, filters, after, limit, actor['role'] == 'admin', visible)
         return page_response([payload(connection, row) for row in rows], limit, binding, lambda row: row['id'])
     return run_transaction(operation)
 
@@ -73,7 +76,7 @@ def create(data):
 def update(user_id, data):
     def operation(connection):
         actor = transaction_actor(connection)
-        # Managers may reactivate their inactive subordinate workers.
+        # Vlasnik je u Fazi 09 aktivaciju zadržao isključivo administratoru.
         target = repository.find_by_id(connection, user_id)
         if target is None:
             raise APIError('not_found', 'User not found', 404)
@@ -84,6 +87,8 @@ def update(user_id, data):
             scope.require_user_management(connection, actor, target)
         if 'role' in data and actor['role'] != 'admin':
             raise APIError('forbidden', 'Only admin may change roles', 403)
+        if data.get('is_active') is True and actor['role'] != 'admin':
+            raise APIError('forbidden', 'Only admin may activate users', 403)
         if 'department_ids' in data:
             validate_memberships(connection, actor, data['department_ids'])
             repository.replace_departments(connection, user_id, data['department_ids'])

@@ -72,6 +72,16 @@ def list_projects(connection, visible, filters, after, limit):
     ''', params).fetchall()
 
 
+def work_eligible(connection, user_id, after, limit):
+    return connection.execute(EFFECTIVE_CTE + '''
+        SELECT p.id,p.name FROM projects p
+        JOIN effective_participants e ON e.project_id=p.id
+        WHERE e.user_id=%s AND p.status='active' AND p.archived_at IS NULL
+          AND (%s::uuid IS NULL OR p.id>%s)
+        ORDER BY p.id LIMIT %s
+    ''', (user_id,after,after,limit+1)).fetchall()
+
+
 def create(connection, data):
     return connection.execute('''
         INSERT INTO projects(name,description,status,start_date,end_date)

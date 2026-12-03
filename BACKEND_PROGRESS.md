@@ -22,7 +22,7 @@ Faze 1–6 završene. Implementirano svih 35 endpoint-a: auth (4), users (7), de
 - Sve osim login zahteva prijavu. Deaktivirane korisnike vidi admin. Manager proširene detalje dobija samo za podređene; worker stablo samo njegova odeljenja.
 - JSON snake_case; jedinstvene greške; cursor liste 50/max100; reports podrazumevano tekuća nedelja, dashboard rang-liste tekući mesec.
 
-## Faze i vlasništvo
+## Istorijska podela rada na backendu u novembru 2026.
 
 0. Lead: inspekcija i odluke — završeno; kreirana ova evidencija.
 1. Backend Dev: osnova, konfiguracija, DB, greške, paginacija, auth — završeno i pregledano bez izvršavanja.
@@ -32,7 +32,7 @@ Faze 1–6 završene. Implementirano svih 35 endpoint-a: auth (4), users (7), de
 5. Backend Dev: reports/dashboard — završeno i pregledano bez izvršavanja.
 6. Lead: završna inspekcija koda/dokumentacije završena; Helper: konačno usklađivanje dokumentacije — završeno.
 
-Helper poseduje docs/API_MANUAL_TESTING.md i docs/UI_PLAN.md. Backend Dev poseduje aplikacione module i manifest; Lead poseduje ovu evidenciju i lokalnu konfiguraciju. Nema istovremenog vlasništva nad fajlovima.
+Tokom tog zadatka Helper je održavao dokumentaciju, Backend Dev aplikacione module i manifest, a Lead ovu evidenciju i lokalnu konfiguraciju. Važeći način rada propisuje [koreni AGENTS.md](../AGENTS.md).
 
 ## Izmenjeni fajlovi
 

@@ -49,6 +49,12 @@ def list_projects():
     return jsonify(service.list_projects(filters, request.args))
 
 
+@blueprint.get('/work-eligible')
+@authenticated()
+def work_eligible():
+    return jsonify(service.work_eligible(request.args))
+
+
 @blueprint.get('/<project_id>')
 @authenticated()
 def detail(project_id):

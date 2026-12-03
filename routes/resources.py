@@ -1,9 +1,12 @@
 import os
 import shutil
 import tempfile
+import warnings
+from io import BytesIO
 from pathlib import Path
 
 from flask import Blueprint, Request, current_app, jsonify, request, send_file
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from ..auth import authenticated
 from ..errors import APIError
@@ -112,6 +115,32 @@ def download(kind, owner_id, item_id):
     except Exception:
         stream.close()
         raise
+
+
+@blueprint.get(BASE + '/items/<item_id>/preview')
+@authenticated()
+def preview(kind, owner_id, item_id):
+    stream, _ = service.download(kind, uuid4(owner_id), uuid4(item_id))
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', Image.DecompressionBombWarning)
+            with Image.open(stream) as image:
+                if image.format not in ('JPEG', 'PNG', 'WEBP') or image.width * image.height > 25_000_000:
+                    raise APIError('invalid_input', 'Image format or dimensions are unsupported')
+                image = ImageOps.exif_transpose(image)
+                image.thumbnail((1100, 700))
+                output = BytesIO()
+                image.convert('RGB').save(output, format='WEBP', quality=85)
+        output.seek(0)
+        response = send_file(output, mimetype='image/webp', conditional=False, max_age=0)
+        response.headers['Cache-Control'] = 'private, no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.call_on_close(output.close)
+        return response
+    except (UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError, ValueError):
+        raise APIError('invalid_input', 'Image preview is unsupported') from None
+    finally:
+        stream.close()
 
 
 @blueprint.post(BASE + '/upload')

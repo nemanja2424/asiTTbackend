@@ -38,6 +38,11 @@ def user_payload(connection, user):
                             for row in repository.departments(connection, user['id'])]}
 
 
+def own_payload(connection, user):
+    from .permissions import context
+    return {**user_payload(connection, user), 'access_revision': context(connection, user)['revision']}
+
+
 def current_user(connection, user_id, restricted=None, lock=False):
     """Call inside EVERY business transaction; do not authorize from token role.
 
@@ -64,7 +69,7 @@ def login(email, password):
                             'type': 'access', 'requires_password_change': restricted},
                            current_app.config['JWT_SECRET_KEY'], algorithm='HS256')
         return {'access_token': token, 'token_type': 'Bearer', 'expires_in': int(expires.total_seconds()),
-                'requires_password_change': restricted, 'user': user_payload(connection, user)}
+                'requires_password_change': restricted, 'user': own_payload(connection, user)}
     return run_transaction(operation)
 
 
@@ -79,7 +84,7 @@ def authenticate(user_id, restricted):
 def me(user_id, restricted):
     def operation(connection):
         user = current_user(connection, user_id, restricted)
-        return user_payload(connection, user)
+        return own_payload(connection, user)
     return run_transaction(operation)
 
 

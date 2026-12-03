@@ -36,6 +36,7 @@ def payload(row, actor, can_manage, project_visible=True):
     data['can_change_status'] = bool(writable and data['status'] != 'completed' and (can_manage or actor['role']=='worker' and data['assigned_to']==actor['id']))
     data['can_reopen'] = bool(writable and can_manage and data['status']=='completed')
     data['can_comment'] = bool(writable and project_visible)
+    data['can_attach'] = bool(writable and project_visible and (can_manage or actor['role']=='worker' and data['assigned_to']==actor['id']))
     return data
 
 
@@ -92,8 +93,11 @@ def update(task_id, data):
         editable({'archived_at':row['project_archived_at'], 'status':row['project_status']})
         if not manage and set(data) != {'status'}:
             raise APIError('forbidden', 'Only the assigned worker may change status', 403)
-        if row['status'] == 'completed' and 'status' in data and data['status'] != 'completed':
-            raise APIError('reopen_required', 'Completed tasks must be returned for rework with a reason', 409)
+        reopening = row['status'] == 'completed' and manage and data == {'status': 'in_progress'}
+        if row['status'] == 'completed' and 'status' in data and data['status'] != 'completed' and not reopening:
+            raise APIError('reopen_required',
+                           'Returning a completed task to in progress requires a status-only request and task management permissions',
+                           409)
         if 'assigned_to' in data:
             assignment(connection, row['project_id'], data['assigned_to'])
         updated = repository.update(connection, task_id, data)
@@ -115,6 +119,8 @@ def update(task_id, data):
                                             include_assignee=False, include_observers=not bool(updated['assigned_to']))
                 elif field == 'due_date':
                     notifications.event(connection, updated, actor, event_id, 'due_changed')
+                elif field == 'status' and reopening:
+                    notifications.event(connection, updated, actor, event_id, 'reopened')
         return payload(updated, actor, manage, visible)
     return run_transaction(operation)
 

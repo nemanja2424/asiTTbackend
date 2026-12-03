@@ -90,6 +90,18 @@ def list_projects(filters, args):
     return run_transaction(operation)
 
 
+def work_eligible(args):
+    def operation(connection):
+        actor = transaction_actor(connection)
+        binding = {'endpoint':'work_eligible_projects','actor':str(actor['id'])}
+        limit, after = page_request(args, binding)
+        if after is not None:
+            after = uuid4(after, 'cursor position')
+        rows = repository.work_eligible(connection, actor['id'], after, limit)
+        return page_response(rows, limit, binding, lambda row: str(row['id']))
+    return run_transaction(operation)
+
+
 def detail(project_id):
     def operation(connection):
         actor = transaction_actor(connection)

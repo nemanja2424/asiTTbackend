@@ -33,35 +33,63 @@ def date_bounds(filters):
         raise APIError('invalid_input','date_to is outside the supported calendar range') from None
     return lower,upper
 
+def validate_log(connection, actor, data):
+    now = datetime.now(timezone.utc)
+    start,end = data['start_time'],data['end_time']
+    if end <= start or start > now or end > now:
+        raise APIError('invalid_interval','Interval must end after its start and cannot be in the future')
+    if data['spent_time'] > (end-start)//timedelta(seconds=1):
+        raise APIError('invalid_spent_time','spent_time cannot exceed the interval duration')
+    project = project_repository.find(connection,data['project_id'])
+    if project is None:
+        raise APIError('not_found','Project not found',404)
+    if project['status']!='active' or project['archived_at'] is not None:
+        raise APIError('project_unavailable','Project must be active and not archived',409)
+    if not project_repository.is_effective_participant(connection,data['project_id'],actor['id']):
+        raise APIError('forbidden','You are not a participant of this project',403)
+    if data.get('task_id') is not None:
+        task, _, _ = tasks.task_access(connection, actor, data['task_id'], lock=True)
+        if task['project_id'] != data['project_id']:
+            raise APIError('invalid_input', 'Task does not belong to the selected project')
+
 
 def create(data):
     def operation(connection):
         actor = transaction_actor(connection)
-        now = datetime.now(timezone.utc)
-        start,end = data['start_time'],data['end_time']
-        if end <= start or start > now or end > now:
-            raise APIError('invalid_interval','Interval must end after its start and cannot be in the future')
-        if data['spent_time'] > (end-start)//timedelta(seconds=1):
-            raise APIError('invalid_spent_time','spent_time cannot exceed the interval duration')
-        project = project_repository.find(connection,data['project_id'])
-        if project is None:
-            raise APIError('not_found','Project not found',404)
-        if project['status']!='active' or project['archived_at'] is not None:
-            raise APIError('project_unavailable','Project must be active and not archived',409)
-        if not project_repository.is_effective_participant(connection,data['project_id'],actor['id']):
-            raise APIError('forbidden','You are not a participant of this project',403)
-        if data.get('task_id') is not None:
-            task, _, _ = tasks.task_access(connection, actor, data['task_id'], lock=True)
-            if task['project_id'] != data['project_id']:
-                raise APIError('invalid_input', 'Task does not belong to the selected project')
-        return repository.create(connection,actor['id'],data)
+        submission_id = data.get('submission_id')
+        if submission_id is not None and not repository.seal_submission(connection, actor['id'], submission_id):
+            raise APIError('submission_resolved', 'Submission already has a final outcome', 409)
+        validate_log(connection, actor, data)
+        log = repository.create(connection, actor['id'], data)
+        if submission_id is not None:
+            repository.record_submission(connection, actor['id'], submission_id, log['id'])
+        return log
+    return run_transaction(operation)
+
+
+def validate_work(data):
+    def operation(connection):
+        actor = transaction_actor(connection)
+        validate_log(connection, actor, data)
+        if repository.overlaps(connection, actor['id'], data['start_time'], data['end_time']):
+            raise APIError('overlapping_interval', 'The work interval overlaps an existing log', 409)
+    run_transaction(operation)
+
+
+def resolve_submission(submission_id):
+    def operation(connection):
+        actor = transaction_actor(connection)
+        repository.seal_submission(connection, actor['id'], submission_id)
+        log_id = repository.submission_receipt(connection, actor['id'], submission_id)
+        return {'outcome': 'confirmed' if log_id else 'not_processed', 'log_id': log_id}
     return run_transaction(operation)
 
 
 def list_logs(filters,args):
     def operation(connection):
         actor = transaction_actor(connection)
-        visible_users = scope.readable_user_ids(connection,actor)
+        visible_users = ({actor['id']} if filters.get('user_id') == actor['id']
+                         else scope.readable_user_ids(connection,actor))
         lower,upper = date_bounds(filters)
         binding = {**filters,'endpoint':'logs','actor':str(actor['id']),'role':actor['role'],
                    'lower':lower,'upper':upper}

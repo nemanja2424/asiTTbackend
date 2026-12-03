@@ -5,6 +5,33 @@ def create(connection, user_id, data):
     ''', (user_id,data['project_id'],data.get('task_id'),data['start_time'],data['end_time'],data['spent_time'],data.get('note'))).fetchone()
 
 
+def seal_submission(connection, user_id, submission_id):
+    return connection.execute('''
+        INSERT INTO log_submission_attempts(user_id,submission_id)
+        VALUES (%s,%s) ON CONFLICT (user_id,submission_id) DO NOTHING
+    ''', (user_id,submission_id)).rowcount == 1
+
+
+def record_submission(connection, user_id, submission_id, log_id):
+    connection.execute('''
+        UPDATE log_submission_attempts SET log_id=%s
+        WHERE user_id=%s AND submission_id=%s
+    ''', (log_id,user_id,submission_id))
+
+
+def submission_receipt(connection, user_id, submission_id):
+    return connection.execute('''
+        SELECT log_id FROM log_submission_attempts WHERE user_id=%s AND submission_id=%s
+    ''', (user_id,submission_id)).fetchone()['log_id']
+
+
+def overlaps(connection, user_id, start, end):
+    return connection.execute('''
+        SELECT EXISTS (SELECT 1 FROM logs WHERE user_id=%s
+            AND tstzrange(start_time,end_time,'[)') && tstzrange(%s,%s,'[)')) AS overlaps
+    ''', (user_id,start,end)).fetchone()['overlaps']
+
+
 def find(connection, log_id, visible_users):
     clauses, params = ['id=%s'], [log_id]
     if visible_users is not None:
@@ -18,7 +45,7 @@ def list_logs(connection, visible_users, filters, lower, upper, after, limit):
     if visible_users is not None:
         clauses.append('l.user_id=ANY(%s::uuid[])')
         params.append(list(visible_users))
-    for field in ('user_id','project_id'):
+    for field in ('user_id','project_id','task_id'):
         if field in filters:
             clauses.append(f'l.{field}=%s')
             params.append(filters[field])
