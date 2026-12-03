@@ -36,6 +36,7 @@ def listing():
     for key in ('due_from','due_to'):
         if key in request.args: filters[key] = iso_date(request.args[key], key)
     if 'mine' in request.args: filters['mine'] = query_boolean(request.args['mine'], 'mine')
+    if 'archived' in request.args: filters['archived'] = query_boolean(request.args['archived'], 'archived')
     if 'work_loggable' in request.args:
         filters['work_loggable'] = query_boolean(request.args['work_loggable'], 'work_loggable')
     if 'due_from' in filters and 'due_to' in filters and filters['due_from'] > filters['due_to']:

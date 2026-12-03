@@ -21,6 +21,8 @@ def listing(connection, visible, own, filters, after, limit):
         clauses.append('t.id=%s'); params.append(filters['task_id'])
     if 'q' in filters:
         clauses.append('position(lower(%s) in lower(t.title)) > 0'); params.append(filters['q'])
+    if 'archived' in filters:
+        clauses.append('(p.archived_at IS NOT NULL) = %s'); params.append(filters['archived'])
     if filters.get('work_loggable'):
         clauses.append("p.status='active' AND p.archived_at IS NULL")
         clauses.append('EXISTS (SELECT 1 FROM effective_participants e WHERE e.project_id=t.project_id AND e.user_id=%s)')
