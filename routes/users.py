@@ -39,10 +39,12 @@ def list_users():
             filters[field] = text(request.args[field], field)
     if 'role' in filters and filters['role'] not in ROLES:
         raise APIError('invalid_input', 'role is invalid')
-    if 'department_id' in request.args:
-        filters['department_id'] = uuid4(request.args['department_id'], 'department_id')
-    if 'is_active' in request.args:
-        filters['is_active'] = query_boolean(request.args['is_active'], 'is_active')
+    for field in ('department_id', 'project_id'):
+        if field in request.args:
+            filters[field] = uuid4(request.args[field], field)
+    for field in ('is_active', 'has_department', 'has_project'):
+        if field in request.args:
+            filters[field] = query_boolean(request.args[field], field)
     return jsonify(service.list_users(filters, request.args))
 
 

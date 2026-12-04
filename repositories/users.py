@@ -1,11 +1,12 @@
 from .auth import find_by_id
+from .projects import EFFECTIVE_CTE
 
 
 def existing_departments(connection, ids):
     return connection.execute('SELECT id FROM departments WHERE id = ANY(%s::uuid[])', (ids,)).fetchall()
 
 
-def list_users(connection, filters, after, limit, admin, visible=None):
+def list_users(connection, filters, after, limit, admin, visible=None, visible_projects=None):
     clauses, params = [], []
     if visible is not None:
         clauses.append('u.id=ANY(%s::uuid[])')
@@ -22,12 +23,26 @@ def list_users(connection, filters, after, limit, admin, visible=None):
     if filters.get('department_id'):
         clauses.append('EXISTS (SELECT 1 FROM user_departments ud WHERE ud.user_id=u.id AND ud.department_id=%s)')
         params.append(filters['department_id'])
+    if 'has_department' in filters:
+        exists = 'EXISTS' if filters['has_department'] else 'NOT EXISTS'
+        clauses.append(f'{exists} (SELECT 1 FROM user_departments ud WHERE ud.user_id=u.id)')
+    if 'project_id' in filters:
+        clauses.append('EXISTS (SELECT 1 FROM effective_participants ep WHERE ep.user_id=u.id AND ep.project_id=%s)')
+        params.append(filters['project_id'])
+    if 'has_project' in filters:
+        exists = 'EXISTS' if filters['has_project'] else 'NOT EXISTS'
+        project_scope = ''
+        if visible_projects is not None:
+            project_scope = ' AND ep.project_id=ANY(%s::uuid[])'
+            params.append(list(visible_projects))
+        clauses.append(f'{exists} (SELECT 1 FROM effective_participants ep WHERE ep.user_id=u.id{project_scope})')
     if after:
         clauses.append('u.id > %s')
         params.append(after)
     params.append(limit + 1)
     where = ' AND '.join(clauses) or 'TRUE'
-    return connection.execute(f'SELECT u.* FROM users u WHERE {where} ORDER BY u.id LIMIT %s', params).fetchall()
+    cte = EFFECTIVE_CTE if 'project_id' in filters or 'has_project' in filters else ''
+    return connection.execute(cte + f'SELECT u.* FROM users u WHERE {where} ORDER BY u.id LIMIT %s', params).fetchall()
 
 
 def create(connection, data):

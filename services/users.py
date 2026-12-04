@@ -6,7 +6,7 @@ from ..errors import APIError
 from ..pagination import page_request, page_response
 from ..repositories import users as repository
 from ..validation import uuid4
-from . import scope
+from . import projects, scope
 from .auth import temporary_hash, user_payload
 
 
@@ -32,16 +32,23 @@ def validate_memberships(connection, actor, ids):
 def list_users(filters, args):
     def operation(connection):
         actor = transaction_actor(connection)
-        if actor['role'] != 'admin' and filters.get('is_active') is False:
+        admin = actor['role'] == 'admin'
+        if not admin and filters.get('is_active') is False:
             raise APIError('forbidden', 'Inactive users are visible only to admin', 403)
         binding = {**filters, 'endpoint': 'users', 'actor': str(actor['id']), 'role': actor['role']}
         limit, after = page_request(args, binding)
         if after is not None:
             after = uuid4(after, 'cursor position')
         visible = None
-        if filters.get('workspace_scope') and actor['role'] != 'admin':
+        if filters.get('workspace_scope') and not admin:
             visible = scope.readable_user_ids(connection, actor) | {actor['id']}
-        rows = repository.list_users(connection, filters, after, limit, actor['role'] == 'admin', visible)
+        project_id = filters.get('project_id')
+        visible_projects = None
+        if project_id is not None or ('has_project' in filters and not admin):
+            visible_projects, _ = projects.permissions(connection, actor)
+            if project_id is not None and project_id not in visible_projects:
+                raise APIError('not_found', 'Project not found', 404)
+        rows = repository.list_users(connection, filters, after, limit, admin, visible, visible_projects)
         return page_response([payload(connection, row) for row in rows], limit, binding, lambda row: row['id'])
     return run_transaction(operation)
 
