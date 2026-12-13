@@ -103,8 +103,16 @@ def create(data):
                 raise APIError('forbidden', 'Managers may create departments only below their scope',403)
         if parent_id is not None and repository.find(connection,parent_id) is None:
             raise APIError('invalid_parent','Parent department does not exist')
+        member_ids = data.get('member_ids', [])
+        for member_id in sorted(member_ids):
+            member = auth_repository.find_by_id(connection, member_id)
+            if member is None or (actor['role'] != 'admin' and not member['is_active']):
+                raise APIError('not_found', 'User not found', 404)
+            scope.require_user_management(connection, actor, member)
         manager_assignment(connection,actor,data.get('manager_id'))
         department = repository.create(connection,data)
+        if member_ids:
+            repository.add_members(connection, department['id'], member_ids)
         return basic(connection,actor,department,scope.visible_departments(connection,actor))
     return run_transaction(operation)
 

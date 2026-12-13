@@ -44,6 +44,13 @@ def create(connection, data):
           data.get('manager_id'))).fetchone()
 
 
+def add_members(connection, department_id, member_ids):
+    connection.execute('''
+        INSERT INTO user_departments(user_id, department_id)
+        SELECT member_id, %s FROM unnest(%s::uuid[]) AS members(member_id)
+    ''', (department_id, member_ids))
+
+
 def update(connection, department_id, data):
     allowed = {'name', 'description', 'is_active', 'manager_id', 'parent_department_id'}
     values = {key: value for key,value in data.items() if key in allowed}

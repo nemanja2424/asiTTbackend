@@ -10,7 +10,7 @@ from ..pagination import page_request, page_response
 from ..repositories import logs as repository
 from ..repositories import projects as project_repository
 from ..validation import uuid4
-from . import scope, tasks
+from . import projects, scope, tasks
 
 
 def date_bounds(filters):
@@ -32,6 +32,13 @@ def date_bounds(filters):
     except OverflowError:
         raise APIError('invalid_input','date_to is outside the supported calendar range') from None
     return lower,upper
+
+
+def log_scope(connection, actor, filters):
+    users = ({actor['id']} if filters.get('user_id') == actor['id']
+             else scope.readable_user_ids(connection, actor))
+    lower, upper = (None, None) if filters.get('all_time') else date_bounds(filters)
+    return users, lower, upper
 
 def validate_log(connection, actor, data):
     now = datetime.now(timezone.utc)
@@ -88,9 +95,7 @@ def resolve_submission(submission_id):
 def list_logs(filters,args):
     def operation(connection):
         actor = transaction_actor(connection)
-        visible_users = ({actor['id']} if filters.get('user_id') == actor['id']
-                         else scope.readable_user_ids(connection,actor))
-        lower,upper = date_bounds(filters)
+        visible_users, lower, upper = log_scope(connection, actor, filters)
         binding = {**filters,'endpoint':'logs','actor':str(actor['id']),'role':actor['role'],
                    'lower':lower,'upper':upper}
         limit,after = page_request(args,binding)
@@ -98,6 +103,18 @@ def list_logs(filters,args):
             after = uuid4(after,'cursor position')
         rows = repository.list_logs(connection,visible_users,filters,lower,upper,after,limit)
         return page_response(rows,limit,binding,lambda row:str(row['id']))
+    return run_transaction(operation)
+
+
+def numbered_logs(filters, page, page_size, sort_by, direction):
+    def operation(connection):
+        actor = transaction_actor(connection)
+        users, lower, upper = log_scope(connection, actor, filters)
+        admin = actor['role'] == 'admin'
+        visible_projects = None if admin else projects.permissions(connection, actor)[0]
+        own_tasks = actor['id'] if actor['role'] == 'worker' else None
+        return repository.numbered_logs(connection, users, filters, lower, upper,
+                                       visible_projects, own_tasks, page, page_size, sort_by, direction)
     return run_transaction(operation)
 
 
